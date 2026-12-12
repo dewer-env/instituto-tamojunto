@@ -1,39 +1,6 @@
 import Link from "next/link";
-
-const WHATSAPP = "5582996235320";
-
-const formas = [
-  {
-    nome: "Apoiar o Instituto",
-    tagline: "Fortaleça o trabalho do Instituto Tamo Junto.",
-    mensagem:
-      "Olá! Quero apoiar o Instituto Tamo Junto e fortalecer o trabalho de vocês.",
-  },
-  {
-    nome: "Apadrinhar um projeto",
-    tagline: "Escolha uma iniciativa para apoiar.",
-    mensagem:
-      "Olá! Quero apadrinhar um projeto do Instituto Tamo Junto.",
-  },
-  {
-    nome: "Iniciativas sustentáveis",
-    tagline: "Contribua para ações que cuidam do território e da comunidade.",
-    mensagem:
-      "Olá! Quero contribuir com as iniciativas sustentáveis do Instituto Tamo Junto.",
-  },
-  {
-    nome: "Capacitação",
-    tagline: "Apoie iniciativas de formação e desenvolvimento.",
-    mensagem:
-      "Olá! Quero apoiar as iniciativas de capacitação do Instituto Tamo Junto.",
-  },
-  {
-    nome: "Doação livre",
-    tagline: "Contribua com o valor que fizer sentido para você.",
-    mensagem:
-      "Olá! Quero fazer uma doação livre para o Instituto Tamo Junto.",
-  },
-];
+import { CAUSAS, WHATSAPP } from "@/lib/doacao";
+import BotaoContribuir from "./BotaoContribuir";
 
 export default function Doacao() {
   return (
@@ -85,7 +52,7 @@ export default function Doacao() {
 
       {/* Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-6 mb-16">
-        {formas.map(({ nome, tagline, mensagem }, i) => (
+        {CAUSAS.map(({ slug, nome, tagline }, i) => (
           <div
             key={nome}
             className="group flex flex-col px-7 py-9 sm:last:col-span-2 lg:last:col-span-1 hover:-translate-y-2 hover:shadow-[0_16px_40px_rgba(0,0,0,0.18)] transition-all duration-300"
@@ -113,20 +80,8 @@ export default function Doacao() {
               {tagline}
             </p>
 
-            {/* Botão */}
-            <Link
-              href={`https://wa.me/${WHATSAPP}?text=${encodeURIComponent(mensagem)}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="mt-auto block text-center text-xs tracking-widest py-3 border transition-colors duration-300 hover:bg-texto hover:text-branco"
-              style={{
-                borderColor: "var(--color-texto)",
-                color: "var(--color-texto)",
-                background: "transparent",
-              }}
-            >
-              Quero contribuir
-            </Link>
+            {/* Botão: abre o modal de doação via Pix (Asaas) */}
+            <BotaoContribuir causa={slug} />
           </div>
         ))}
       </div>

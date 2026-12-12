@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import {
+  CHAVE_PIX_EXIBICAO,
+  TEXTO_CONSENTIMENTO,
   VALORES_SUGERIDOS,
   VALOR_MINIMO,
   WHATSAPP,
@@ -11,10 +13,14 @@ import {
   formatarCpf,
   formatarReais,
   parseValor,
+  somenteDigitos,
   type Causa,
   type Frequencia,
   type Metodo,
+  type Provedor,
 } from "@/lib/doacao";
+
+export type { Provedor };
 
 type Cobranca = {
   id: string;
@@ -23,6 +29,8 @@ type Cobranca = {
   qrCodeBase64: string;
   copiaECola: string;
   sandbox: boolean;
+  /** Pix estático (fase provisória): sem confirmação automática. */
+  estatico: boolean;
 };
 
 type Etapa = "formulario" | "pix" | "pago";
@@ -31,9 +39,11 @@ const INTERVALO_POLLING_MS = 4000;
 
 export default function DoacaoModal({
   causa,
+  provedor,
   onClose,
 }: {
   causa: Causa;
+  provedor: Provedor;
   onClose: () => void;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -49,9 +59,9 @@ export default function DoacaoModal({
     };
   }, []);
 
-  // Enquanto o QR estiver na tela, consulta o status até o Pix cair.
+  // Asaas: consulta o status até o Pix cair. Pix estático não tem como consultar.
   useEffect(() => {
-    if (etapa !== "pix" || !cobranca) return;
+    if (etapa !== "pix" || !cobranca || cobranca.estatico) return;
     const timer = setInterval(async () => {
       const res = await fetch(`/api/doacoes/${cobranca.id}`).catch(() => null);
       const data = await res?.json().catch(() => null);
@@ -90,6 +100,7 @@ export default function DoacaoModal({
         {etapa === "formulario" && (
           <Formulario
             causa={causa}
+            provedor={provedor}
             onPix={(c) => {
               setCobranca(c);
               setEtapa("pix");
@@ -115,13 +126,17 @@ export default function DoacaoModal({
 
 function Formulario({
   causa,
+  provedor,
   onPix,
 }: {
   causa: Causa;
+  provedor: Provedor;
   onPix: (c: Cobranca) => void;
 }) {
+  const provisorio = provedor === "santander";
+
   const [frequencia, setFrequencia] = useState<Frequencia>("mensal");
-  const [metodo, setMetodo] = useState<Metodo>("pix");
+  const [metodoEscolhido, setMetodo] = useState<Metodo>("pix");
   const [valorSelecionado, setValorSelecionado] = useState<number | "outro">(
     VALORES_SUGERIDOS.mensal[0],
   );
@@ -129,14 +144,26 @@ function Formulario({
   const [nome, setNome] = useState("");
   const [email, setEmail] = useState("");
   const [cpf, setCpf] = useState("");
+  const [whatsapp, setWhatsapp] = useState("");
+  const [consentimento, setConsentimento] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
 
+  // Na fase provisória só existe Pix.
+  const metodo: Metodo = provisorio ? "pix" : metodoEscolhido;
   const mensal = frequencia === "mensal";
   const valores = VALORES_SUGERIDOS[frequencia];
   const valor =
     valorSelecionado === "outro" ? parseValor(valorOutro) : valorSelecionado;
   const valorValido = Number.isFinite(valor) && valor >= VALOR_MINIMO;
+
+  // Quais dados pessoais pedir:
+  // - Asaas + Pix: nome, e-mail e CPF (exigidos para emitir a cobrança).
+  // - Provisório + mensal: nome, e-mail, WhatsApp opcional e consentimento.
+  // - Provisório + única, ou cartão no Asaas: nenhum.
+  const pedeDados = provisorio ? mensal : metodo === "pix";
+  const pedeCpf = !provisorio && metodo === "pix";
+  const pedeConsentimento = provisorio && mensal;
 
   function trocarFrequencia(f: Frequencia) {
     setFrequencia(f);
@@ -152,10 +179,13 @@ function Formulario({
     if (!valorValido) {
       return setErro(`O valor mínimo é ${formatarReais(VALOR_MINIMO)}.`);
     }
-    if (metodo === "pix") {
+    if (pedeDados) {
       if (nome.trim().length < 3) return setErro("Informe seu nome completo.");
       if (!emailValido(email)) return setErro("Informe um e-mail válido.");
-      if (!cpfValido(cpf)) return setErro("Informe um CPF válido.");
+    }
+    if (pedeCpf && !cpfValido(cpf)) return setErro("Informe um CPF válido.");
+    if (pedeConsentimento && !consentimento) {
+      return setErro("Para a doação mensal, precisamos da sua autorização de contato.");
     }
 
     setEnviando(true);
@@ -168,7 +198,9 @@ function Formulario({
           frequencia,
           metodo,
           valor,
-          ...(metodo === "pix" && { nome, email, cpf }),
+          ...(pedeDados && { nome, email }),
+          ...(pedeCpf && { cpf }),
+          ...(pedeConsentimento && { whatsapp, consentimento }),
         }),
       });
       const data = await res.json();
@@ -178,7 +210,7 @@ function Formulario({
         window.location.assign(data.url); // página segura do Asaas
         return; // mantém "enviando" enquanto navega
       }
-      onPix(data);
+      onPix({ ...data, estatico: data.tipo === "pix-estatico" });
     } catch (err) {
       setErro(err instanceof Error ? err.message : "Erro ao iniciar a doação.");
     }
@@ -244,28 +276,36 @@ function Formulario({
       </fieldset>
 
       {/* Forma de pagamento */}
-      <div>
-        <Segmentado
-          legenda="Forma de pagamento"
-          opcoes={[
-            { valor: "pix", rotulo: "Pix" },
-            { valor: "cartao", rotulo: "Cartão de crédito" },
-          ]}
-          selecionado={metodo}
-          onChange={(v) => setMetodo(v as Metodo)}
-        />
-        <p className="text-xs leading-relaxed opacity-60 mt-2">
-          {metodo === "pix" && mensal &&
-            "Ao pagar a 1ª doação, seu banco vai oferecer o Pix Automático. Autorizando, as próximas são debitadas sozinhas todo mês."}
-          {metodo === "pix" && !mensal &&
-            "O QR Code aparece aqui mesmo. É só pagar pelo app do seu banco."}
-          {metodo === "cartao" &&
-            "Você vai para o ambiente seguro do Asaas para informar o cartão e volta ao site no final. Os dados do cartão não passam pelo nosso servidor."}
+      {provisorio ? (
+        <p className="text-xs leading-relaxed opacity-60 -mt-2">
+          {mensal
+            ? "Pagamento por Pix. Depois da 1ª doação, mostramos como programar o Pix para todo mês no app do seu banco."
+            : "Pagamento por Pix. O QR Code aparece aqui mesmo, é só pagar pelo app do seu banco."}
         </p>
-      </div>
+      ) : (
+        <div>
+          <Segmentado
+            legenda="Forma de pagamento"
+            opcoes={[
+              { valor: "pix", rotulo: "Pix" },
+              { valor: "cartao", rotulo: "Cartão de crédito" },
+            ]}
+            selecionado={metodo}
+            onChange={(v) => setMetodo(v as Metodo)}
+          />
+          <p className="text-xs leading-relaxed opacity-60 mt-2">
+            {metodo === "pix" && mensal &&
+              "Ao pagar a 1ª doação, seu banco vai oferecer o Pix Automático. Autorizando, as próximas são debitadas sozinhas todo mês."}
+            {metodo === "pix" && !mensal &&
+              "O QR Code aparece aqui mesmo. É só pagar pelo app do seu banco."}
+            {metodo === "cartao" &&
+              "Você vai para o ambiente seguro do Asaas para informar o cartão e volta ao site no final. Os dados do cartão não passam pelo nosso servidor."}
+          </p>
+        </div>
+      )}
 
-      {/* Dados do doador — só no Pix (no cartão, o Asaas coleta) */}
-      {metodo === "pix" && (
+      {/* Dados do doador */}
+      {pedeDados && (
         <div className="flex flex-col gap-4">
           <label className="flex flex-col gap-1.5 text-sm">
             Nome completo
@@ -287,20 +327,49 @@ function Formulario({
               className={inputClass}
             />
           </label>
-          <label className="flex flex-col gap-1.5 text-sm">
-            CPF
-            <input
-              type="text"
-              inputMode="numeric"
-              placeholder="000.000.000-00"
-              value={cpf}
-              onChange={(e) => setCpf(formatarCpf(e.target.value))}
-              className={inputClass}
-            />
-            <span className="text-xs opacity-50">
-              Exigido pelo banco para emitir a cobrança Pix.
-            </span>
-          </label>
+          {pedeConsentimento && (
+            <label className="flex flex-col gap-1.5 text-sm">
+              <span>
+                WhatsApp <span className="opacity-50">(opcional)</span>
+              </span>
+              <input
+                type="tel"
+                autoComplete="tel"
+                inputMode="tel"
+                placeholder="(82) 99999-9999"
+                value={whatsapp}
+                onChange={(e) => setWhatsapp(formatarTelefone(e.target.value))}
+                className={inputClass}
+              />
+            </label>
+          )}
+          {pedeCpf && (
+            <label className="flex flex-col gap-1.5 text-sm">
+              CPF
+              <input
+                type="text"
+                inputMode="numeric"
+                placeholder="000.000.000-00"
+                value={cpf}
+                onChange={(e) => setCpf(formatarCpf(e.target.value))}
+                className={inputClass}
+              />
+              <span className="text-xs opacity-50">
+                Exigido pelo banco para emitir a cobrança Pix.
+              </span>
+            </label>
+          )}
+          {pedeConsentimento && (
+            <label className="flex gap-3 items-start text-xs leading-relaxed cursor-pointer">
+              <input
+                type="checkbox"
+                checked={consentimento}
+                onChange={(e) => setConsentimento(e.target.checked)}
+                className="mt-0.5 w-4 h-4 shrink-0 accent-black"
+              />
+              <span className="opacity-75">{TEXTO_CONSENTIMENTO}</span>
+            </label>
+          )}
         </div>
       )}
 
@@ -328,6 +397,13 @@ function Formulario({
       </a>
     </form>
   );
+}
+
+function formatarTelefone(valor: string): string {
+  const d = somenteDigitos(valor).slice(0, 11);
+  if (d.length <= 2) return d.length ? `(${d}` : "";
+  if (d.length <= 7) return `(${d.slice(0, 2)}) ${d.slice(2)}`;
+  return `(${d.slice(0, 2)}) ${d.slice(2, d.length - 4)}-${d.slice(-4)}`;
 }
 
 function Segmentado({
@@ -388,6 +464,32 @@ function BotaoOpcao({
 /* Pix                                                               */
 /* ---------------------------------------------------------------- */
 
+function BotaoCopiar({ texto, rotulo }: { texto: string; rotulo: string }) {
+  const [copiado, setCopiado] = useState(false);
+  return (
+    <div className="flex">
+      <input
+        readOnly
+        value={texto}
+        aria-label={rotulo}
+        onFocus={(e) => e.target.select()}
+        className="flex-1 min-w-0 border border-black/25 border-r-0 bg-transparent px-3 py-2 text-xs font-mono"
+      />
+      <button
+        type="button"
+        onClick={async () => {
+          await navigator.clipboard.writeText(texto);
+          setCopiado(true);
+          setTimeout(() => setCopiado(false), 2500);
+        }}
+        className="shrink-0 px-4 text-xs tracking-widest uppercase bg-texto text-branco"
+      >
+        {copiado ? "Copiado!" : "Copiar"}
+      </button>
+    </div>
+  );
+}
+
 function PagamentoPix({
   cobranca,
   onPago,
@@ -395,15 +497,8 @@ function PagamentoPix({
   cobranca: Cobranca;
   onPago: () => void;
 }) {
-  const [copiado, setCopiado] = useState(false);
   const [simulando, setSimulando] = useState(false);
   const mensal = cobranca.frequencia === "mensal";
-
-  async function copiar() {
-    await navigator.clipboard.writeText(cobranca.copiaECola);
-    setCopiado(true);
-    setTimeout(() => setCopiado(false), 2500);
-  }
 
   async function simular() {
     setSimulando(true);
@@ -418,11 +513,9 @@ function PagamentoPix({
     <div className="flex flex-col items-center text-center gap-5">
       <p className="text-sm opacity-70">
         Escaneie o QR Code no app do seu banco para doar{" "}
-        <strong>
-          {formatarReais(cobranca.valor)}
-          {mensal && "/mês"}
-        </strong>
-        .
+        <strong>{formatarReais(cobranca.valor)}</strong>
+        {mensal && cobranca.estatico && " (1ª doação)"}
+        {mensal && !cobranca.estatico && "/mês"}.
       </p>
 
       <Image
@@ -434,7 +527,7 @@ function PagamentoPix({
         className="border border-black/10 bg-white p-2"
       />
 
-      {mensal && (
+      {mensal && !cobranca.estatico && (
         <p className="text-xs leading-relaxed bg-secao px-4 py-3 text-left">
           <strong>Dica:</strong> depois de pagar, aceite a oferta de{" "}
           <strong>Pix Automático</strong> no app do banco. Assim as próximas
@@ -442,30 +535,41 @@ function PagamentoPix({
         </p>
       )}
 
-      <div className="w-full">
+      <div className="w-full text-left">
         <p className="text-xs mb-1.5 opacity-60">Ou use o Pix copia e cola:</p>
-        <div className="flex">
-          <input
-            readOnly
-            value={cobranca.copiaECola}
-            aria-label="Código Pix copia e cola"
-            onFocus={(e) => e.target.select()}
-            className="flex-1 min-w-0 border border-black/25 border-r-0 bg-transparent px-3 py-2 text-xs font-mono"
-          />
-          <button
-            type="button"
-            onClick={copiar}
-            className="shrink-0 px-4 text-xs tracking-widest uppercase bg-texto text-branco"
-          >
-            {copiado ? "Copiado!" : "Copiar"}
-          </button>
-        </div>
+        <BotaoCopiar texto={cobranca.copiaECola} rotulo="Código Pix copia e cola" />
       </div>
 
-      <p className="flex items-center gap-2 text-xs opacity-60" aria-live="polite">
-        <span className="inline-block w-2 h-2 rounded-full bg-secundaria animate-pulse" />
-        Aguardando confirmação do pagamento...
-      </p>
+      {/* Fase provisória: recorrência pelo Pix Agendado do próprio doador */}
+      {mensal && cobranca.estatico && (
+        <div className="w-full bg-secao px-4 py-4 text-left text-xs leading-relaxed flex flex-col gap-3">
+          <p>
+            <strong>Para doar todo mês:</strong> no app do seu banco, procure{" "}
+            <strong>Pix agendado</strong> (ou Pix programado/recorrente), escolha
+            a frequência <strong>mensal</strong> e use a chave CNPJ do instituto:
+          </p>
+          <BotaoCopiar texto={CHAVE_PIX_EXIBICAO} rotulo="Chave Pix CNPJ do instituto" />
+          <p className="opacity-70">
+            Quando a doação mensal automática estiver disponível, avisaremos
+            você pelo contato informado.
+          </p>
+        </div>
+      )}
+
+      {cobranca.estatico ? (
+        <button
+          type="button"
+          onClick={onPago}
+          className="w-full py-3 text-xs tracking-widest uppercase bg-texto text-branco hover:opacity-85 transition-opacity"
+        >
+          Já fiz o Pix
+        </button>
+      ) : (
+        <p className="flex items-center gap-2 text-xs opacity-60" aria-live="polite">
+          <span className="inline-block w-2 h-2 rounded-full bg-secundaria animate-pulse" />
+          Aguardando confirmação do pagamento...
+        </p>
+      )}
 
       {cobranca.sandbox && (
         <div className="w-full border border-dashed border-black/30 p-4 text-left">
@@ -499,27 +603,39 @@ function Agradecimento({
   onClose: () => void;
 }) {
   const mensal = cobranca.frequencia === "mensal";
+  const valor = <strong>{formatarReais(cobranca.valor)}</strong>;
+
+  let texto: React.ReactNode;
+  if (cobranca.estatico) {
+    // Sem confirmação automática: não afirmar que o dinheiro chegou.
+    texto = mensal ? (
+      <>
+        Obrigado por escolher doar {valor} por mês! Vamos conferir sua 1ª
+        doação e, quando a doação mensal automática estiver disponível, entraremos
+        em contato.
+      </>
+    ) : (
+      <>Obrigado pela sua doação de {valor}! Vamos conferir o pagamento por aqui.</>
+    );
+  } else {
+    texto = mensal ? (
+      <>
+        Sua doação mensal de {valor} está ativa. Se você ativou o Pix Automático,
+        as próximas serão debitadas sozinhas; caso contrário, enviaremos a
+        cobrança por e-mail todo mês.
+      </>
+    ) : (
+      <>Recebemos sua doação de {valor}. Juntos, cada contribuição ganha força.</>
+    );
+  }
+
   return (
     <div className="text-center flex flex-col items-center gap-4 py-4">
       <p className="text-4xl" aria-hidden="true">
         ♥
       </p>
       <p className="text-xl font-bold">Obrigado por fazer parte!</p>
-      <p className="text-sm opacity-70 max-w-sm">
-        {mensal ? (
-          <>
-            Sua doação mensal de <strong>{formatarReais(cobranca.valor)}</strong>{" "}
-            está ativa. Se você ativou o Pix Automático, as próximas serão
-            debitadas sozinhas; caso contrário, enviaremos a cobrança por e-mail
-            todo mês.
-          </>
-        ) : (
-          <>
-            Recebemos sua doação de <strong>{formatarReais(cobranca.valor)}</strong>.
-            Juntos, cada contribuição ganha força.
-          </>
-        )}
-      </p>
+      <p className="text-sm opacity-70 max-w-sm">{texto}</p>
       <button
         type="button"
         onClick={onClose}

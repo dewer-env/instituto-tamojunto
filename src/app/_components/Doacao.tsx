@@ -1,8 +1,10 @@
 import Link from "next/link";
 import { CAUSAS, WHATSAPP } from "@/lib/doacao";
+import { provedorAtivo } from "@/lib/provisorio";
 import BotaoContribuir from "./BotaoContribuir";
 
 export default function Doacao() {
+  const provedor = provedorAtivo();
   return (
     <section
       id="doe"
@@ -80,8 +82,8 @@ export default function Doacao() {
               {tagline}
             </p>
 
-            {/* Botão: abre o modal de doação via Pix (Asaas) */}
-            <BotaoContribuir causa={slug} />
+            {/* Botão: abre o modal de doação (Pix provisório ou Asaas, conforme PAGAMENTO_PROVEDOR) */}
+            <BotaoContribuir causa={slug} provedor={provedor} />
           </div>
         ))}
       </div>

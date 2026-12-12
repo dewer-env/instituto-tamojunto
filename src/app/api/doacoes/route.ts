@@ -16,9 +16,11 @@ import {
   getCausa,
   parseValor,
   somenteDigitos,
+  TEXTO_CONSENTIMENTO,
   type Frequencia,
   type Metodo,
 } from "@/lib/doacao";
+import { gerarPixDoacao, provedorAtivo, registrarNaPlanilha } from "@/lib/provisorio";
 
 /**
  * POST /api/doacoes
@@ -49,6 +51,12 @@ export async function POST(request: Request) {
   }
 
   const mensal = frequencia === "mensal";
+
+  // Fase provisória (conta Santander): Pix estático + registro na planilha.
+  if (provedorAtivo() === "santander") {
+    return doacaoProvisoria(body, { causa: causa.slug, frequencia, metodo, valor });
+  }
+
   const nome = mensal ? `Doação mensal — ${causa.nome}` : `Doação — ${causa.nome}`;
   // externalReference: aparece no painel do Asaas e nos webhooks.
   const referencia = `${causa.slug}:${frequencia}`;
@@ -99,6 +107,64 @@ export async function POST(request: Request) {
 
 function erro(mensagem: string, status: number) {
   return Response.json({ erro: mensagem }, { status });
+}
+
+/**
+ * Fase provisória: só Pix. A doação única não pede dados pessoais; a mensal
+ * pede nome, e-mail e consentimento, para o instituto avisar o doador quando
+ * a doação automática (Asaas) estiver disponível.
+ */
+async function doacaoProvisoria(
+  body: Record<string, unknown>,
+  base: { causa: string; frequencia: Frequencia; metodo: Metodo; valor: number },
+) {
+  if (base.metodo !== "pix") {
+    return erro("No momento, as doações são recebidas apenas por Pix.", 400);
+  }
+
+  const mensal = base.frequencia === "mensal";
+  let doador: { nome?: string; email?: string; whatsapp?: string } = {};
+
+  if (mensal) {
+    const nome = String(body.nome ?? "").trim();
+    const email = String(body.email ?? "").trim().toLowerCase();
+    const whatsapp = somenteDigitos(String(body.whatsapp ?? ""));
+
+    if (nome.length < 3 || nome.length > 100) return erro("Informe seu nome completo.", 400);
+    if (!emailValido(email)) return erro("Informe um e-mail válido.", 400);
+    if (whatsapp && (whatsapp.length < 10 || whatsapp.length > 13)) {
+      return erro("Informe um WhatsApp válido, com DDD.", 400);
+    }
+    if (body.consentimento !== true) {
+      return erro("Para a doação mensal, precisamos da sua autorização de contato.", 400);
+    }
+    doador = { nome, email, whatsapp: whatsapp || undefined };
+  }
+
+  try {
+    const pix = await gerarPixDoacao({ valor: base.valor, mensal });
+    await registrarNaPlanilha({
+      txid: pix.txid,
+      frequencia: base.frequencia,
+      causa: base.causa,
+      valor: base.valor,
+      ...doador,
+      consentimento: mensal ? TEXTO_CONSENTIMENTO : undefined,
+    });
+
+    return Response.json({
+      tipo: "pix-estatico",
+      frequencia: base.frequencia,
+      valor: base.valor,
+      id: pix.txid,
+      qrCodeBase64: pix.qrCodeBase64,
+      copiaECola: pix.copiaECola,
+      sandbox: false,
+    });
+  } catch (e) {
+    console.error("[doacao provisoria]", e);
+    return erro("Não foi possível gerar o Pix agora. Tente novamente.", 500);
+  }
 }
 
 /**

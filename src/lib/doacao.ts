@@ -46,6 +46,9 @@ export function getCausa(slug: string): Causa | undefined {
   return CAUSAS.find((c) => c.slug === slug);
 }
 
+/** santander = fase provisória (Pix estático); asaas = integração completa. */
+export type Provedor = "santander" | "asaas";
+
 export type Frequencia = "mensal" | "unica";
 export type Metodo = "pix" | "cartao";
 
@@ -60,6 +63,13 @@ export const VALORES_SUGERIDOS: Record<Frequencia, number[]> = {
 };
 export const VALOR_MINIMO = 5; // mínimo aceito pelo Asaas para cobranças
 export const VALOR_MAXIMO = 50_000;
+
+// RASCUNHO — precisa ser aprovado pelo instituto antes de ir ao ar.
+// O texto exato aceito é gravado na planilha junto com o cadastro.
+export const TEXTO_CONSENTIMENTO =
+  "Autorizo o Instituto Tamo Junto a guardar meu nome e contato para me avisar quando a doação mensal automática estiver disponível. Posso pedir a exclusão dos meus dados a qualquer momento.";
+
+export const CHAVE_PIX_EXIBICAO = "41.579.203/0001-61"; // CNPJ, formatado para o doador
 
 /** Status do Asaas que significam "dinheiro recebido". */
 export const STATUS_PAGO = ["RECEIVED", "CONFIRMED", "RECEIVED_IN_CASH"];

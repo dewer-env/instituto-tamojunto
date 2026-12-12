@@ -2,9 +2,15 @@
 
 import { useState } from "react";
 import { getCausa, type CausaSlug } from "@/lib/doacao";
-import DoacaoModal from "./DoacaoModal";
+import DoacaoModal, { type Provedor } from "./DoacaoModal";
 
-export default function BotaoContribuir({ causa }: { causa: CausaSlug }) {
+export default function BotaoContribuir({
+  causa,
+  provedor,
+}: {
+  causa: CausaSlug;
+  provedor: Provedor;
+}) {
   const [aberto, setAberto] = useState(false);
   const dados = getCausa(causa);
   if (!dados) return null;
@@ -18,7 +24,9 @@ export default function BotaoContribuir({ causa }: { causa: CausaSlug }) {
       >
         Quero contribuir
       </button>
-      {aberto && <DoacaoModal causa={dados} onClose={() => setAberto(false)} />}
+      {aberto && (
+        <DoacaoModal causa={dados} provedor={provedor} onClose={() => setAberto(false)} />
+      )}
     </>
   );
 }

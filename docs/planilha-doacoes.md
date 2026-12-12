@@ -45,6 +45,34 @@ que fica apenas no servidor do site.
 - Os doadores mensais com consentimento são os que recebem o link de ativação
   quando o Asaas entrar.
 
+### O que pode e o que evitar na planilha
+
+Pode à vontade: ordenar, filtrar, colorir, comentar, marcar a coluna de
+conferência e **inserir, mover ou renomear outras colunas**. O script localiza
+cada coluna pelo nome do cabeçalho.
+
+Evite:
+
+- **renomear a aba "Doações"**: o script cria uma aba nova com esse nome e
+  passa a gravar nela;
+- **renomear os cabeçalhos criados pelo site**: o script recria o cabeçalho
+  original no fim da linha 1;
+- **escrever totais ou anotações abaixo dos dados**: as doações novas entram
+  depois da última linha preenchida. Use outra aba (ex.: "Resumo").
+
+Para evitar edições acidentais nos dados vindos do site, proteja as colunas
+deles em **Dados → Proteger páginas e intervalos**, com a opção **"Mostrar um
+aviso ao editar este intervalo"**. Isso não bloqueia o script.
+
+Se algo for apagado por engano: **Arquivo → Histórico de versões**.
+
+## Atualizar o script sem mudar a URL
+
+Depois de colar um código novo: **Implantar → Gerenciar implantações** →
+ícone de lápis na implantação existente → **Versão: Nova versão** →
+**Implantar**. A URL continua a mesma. ("Nova implantação" gera uma URL nova,
+que teria de ser trocada no servidor.)
+
 ## LGPD
 
 - Só a doação mensal coleta dados pessoais (nome, e-mail e WhatsApp opcional),

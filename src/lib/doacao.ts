@@ -1,7 +1,7 @@
 // Dados e validações de doação compartilhados entre cliente e servidor.
 // Não colocar nada sensível aqui — este arquivo vai para o navegador.
 
-export const WHATSAPP = "5582996235320";
+export const WHATSAPP = "5582981842880"; // WhatsApp do instituto (wa.me: DDI + DDD + número)
 
 export const CAUSAS = [
   {

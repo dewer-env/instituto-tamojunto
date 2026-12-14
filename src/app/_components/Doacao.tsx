@@ -1,10 +1,10 @@
-import Link from "next/link";
-import { CAUSAS, WHATSAPP } from "@/lib/doacao";
+import { CAUSAS_ATIVAS } from "@/lib/doacao";
 import { provedorAtivo } from "@/lib/provisorio";
 import BotaoContribuir from "./BotaoContribuir";
 
 export default function Doacao() {
   const provedor = provedorAtivo();
+  const destaque = CAUSAS_ATIVAS.length === 1;
   return (
     <section
       id="doe"
@@ -52,32 +52,44 @@ export default function Doacao() {
         contribuição ganha força!
       </p>
 
-      {/* Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-6 mb-16">
-        {CAUSAS.map(({ slug, nome, tagline }, i) => (
+      {/* Cards (com uma causa só, vira um card centralizado em destaque) */}
+      <div
+        className={
+          destaque
+            ? "max-w-xl mx-auto"
+            : "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-6"
+        }
+      >
+        {CAUSAS_ATIVAS.map(({ slug, nome, tagline }, i) => (
           <div
-            key={nome}
-            className="group flex flex-col px-7 py-9 sm:last:col-span-2 lg:last:col-span-1 hover:-translate-y-2 hover:shadow-[0_16px_40px_rgba(0,0,0,0.18)] transition-all duration-300"
+            key={slug}
+            className={`group flex flex-col hover:-translate-y-2 hover:shadow-[0_16px_40px_rgba(0,0,0,0.18)] transition-all duration-300 ${
+              destaque
+                ? "items-center text-center px-8 py-10 sm:px-14 sm:py-12"
+                : "px-7 py-9 sm:last:col-span-2 lg:last:col-span-1"
+            }`}
             style={{ background: "var(--color-branco)" }}
           >
             {/* Índice */}
-            <span
-              className="text-3xl font-bold leading-none mb-5"
-              style={{ color: "var(--color-secundaria)" }}
-            >
-              {String(i + 1).padStart(2, "0")}
-            </span>
+            {!destaque && (
+              <span
+                className="text-3xl font-bold leading-none mb-5"
+                style={{ color: "var(--color-secundaria)" }}
+              >
+                {String(i + 1).padStart(2, "0")}
+              </span>
+            )}
 
             {/* Nome + tagline */}
             <p
-              className="text-lg font-bold leading-snug mb-2"
+              className={`font-bold leading-snug ${destaque ? "text-2xl md:text-3xl mb-4" : "text-lg mb-2"}`}
               style={{ color: "var(--color-texto)" }}
             >
               {nome}
             </p>
             <p
-              className="text-xs leading-relaxed mb-8"
-              style={{ color: "var(--color-texto)", opacity: 0.5 }}
+              className={`leading-relaxed ${destaque ? "text-sm md:text-base mb-10" : "text-xs mb-8"}`}
+              style={{ color: "var(--color-texto)", opacity: destaque ? 0.65 : 0.5 }}
             >
               {tagline}
             </p>
@@ -86,33 +98,6 @@ export default function Doacao() {
             <BotaoContribuir causa={slug} provedor={provedor} />
           </div>
         ))}
-      </div>
-
-      {/* Rodapé: WhatsApp */}
-      <div
-        className="border-t pt-12 flex flex-col md:flex-row items-center justify-between gap-6"
-        style={{ borderColor: "rgba(252,243,234,0.25)" }}
-      >
-        <p
-          className="text-base md:text-lg leading-relaxed text-center md:text-left"
-          style={{ color: "var(--color-branco)", opacity: 0.85 }}
-        >
-          Faça parte dessa transformação.
-          <br />
-          Escolha uma causa.
-          <br />
-          Escolha uma história.
-          <br />
-          <span style={{ fontStyle: "italic" }}>Faça parte dela.</span>
-        </p>
-        <Link
-          href={`https://wa.me/${WHATSAPP}`}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="shrink-0 text-sm tracking-widest border px-8 py-3 transition-colors duration-300 text-[var(--color-branco)] border-[var(--color-branco)] hover:bg-[var(--color-branco)] hover:text-[#3D5560]"
-        >
-          Falar no WhatsApp
-        </Link>
       </div>
     </section>
   );

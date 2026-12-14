@@ -110,9 +110,9 @@ function erro(mensagem: string, status: number) {
 }
 
 /**
- * Fase provisória: só Pix. A doação única não pede dados pessoais; a mensal
- * pede nome, e-mail e consentimento, para o instituto avisar o doador quando
- * a doação automática (Asaas) estiver disponível.
+ * Fase provisória: só Pix. As duas frequências pedem nome, e-mail, WhatsApp
+ * (opcional) e consentimento; o texto aceito muda conforme a frequência
+ * (na mensal, o doador é avisado quando a doação automática estiver disponível).
  */
 async function doacaoProvisoria(
   body: Record<string, unknown>,
@@ -123,22 +123,17 @@ async function doacaoProvisoria(
   }
 
   const mensal = base.frequencia === "mensal";
-  let doador: { nome?: string; email?: string; whatsapp?: string } = {};
+  const nome = String(body.nome ?? "").trim();
+  const email = String(body.email ?? "").trim().toLowerCase();
+  const whatsapp = somenteDigitos(String(body.whatsapp ?? ""));
 
-  if (mensal) {
-    const nome = String(body.nome ?? "").trim();
-    const email = String(body.email ?? "").trim().toLowerCase();
-    const whatsapp = somenteDigitos(String(body.whatsapp ?? ""));
-
-    if (nome.length < 3 || nome.length > 100) return erro("Informe seu nome completo.", 400);
-    if (!emailValido(email)) return erro("Informe um e-mail válido.", 400);
-    if (whatsapp && (whatsapp.length < 10 || whatsapp.length > 13)) {
-      return erro("Informe um WhatsApp válido, com DDD.", 400);
-    }
-    if (body.consentimento !== true) {
-      return erro("Para a doação mensal, precisamos da sua autorização de contato.", 400);
-    }
-    doador = { nome, email, whatsapp: whatsapp || undefined };
+  if (nome.length < 3 || nome.length > 100) return erro("Informe seu nome completo.", 400);
+  if (!emailValido(email)) return erro("Informe um e-mail válido.", 400);
+  if (whatsapp && (whatsapp.length < 10 || whatsapp.length > 13)) {
+    return erro("Informe um WhatsApp válido, com DDD.", 400);
+  }
+  if (body.consentimento !== true) {
+    return erro("Precisamos da sua autorização para guardar seus dados.", 400);
   }
 
   try {
@@ -148,8 +143,10 @@ async function doacaoProvisoria(
       frequencia: base.frequencia,
       causa: base.causa,
       valor: base.valor,
-      ...doador,
-      consentimento: mensal ? TEXTO_CONSENTIMENTO : undefined,
+      nome,
+      email,
+      whatsapp: whatsapp || undefined,
+      consentimento: TEXTO_CONSENTIMENTO[base.frequencia],
     });
 
     return Response.json({

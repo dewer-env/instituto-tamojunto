@@ -158,15 +158,17 @@ function Formulario({
   const valorValido = Number.isFinite(valor) && valor >= VALOR_MINIMO;
 
   // Quais dados pessoais pedir:
+  // - Provisório (mensal ou única): nome, e-mail, WhatsApp opcional e consentimento.
   // - Asaas + Pix: nome, e-mail e CPF (exigidos para emitir a cobrança).
-  // - Provisório + mensal: nome, e-mail, WhatsApp opcional e consentimento.
-  // - Provisório + única, ou cartão no Asaas: nenhum.
-  const pedeDados = provisorio ? mensal : metodo === "pix";
+  // - Asaas + cartão: nenhum (o checkout do Asaas coleta).
+  const pedeDados = provisorio || metodo === "pix";
   const pedeCpf = !provisorio && metodo === "pix";
-  const pedeConsentimento = provisorio && mensal;
+  const pedeConsentimento = provisorio;
 
   function trocarFrequencia(f: Frequencia) {
     setFrequencia(f);
+    // O texto da autorização muda com a frequência: o aceite precisa ser refeito.
+    if (f !== frequencia) setConsentimento(false);
     if (valorSelecionado !== "outro" && !VALORES_SUGERIDOS[f].includes(valorSelecionado)) {
       setValorSelecionado(VALORES_SUGERIDOS[f][0]);
     }
@@ -185,7 +187,7 @@ function Formulario({
     }
     if (pedeCpf && !cpfValido(cpf)) return setErro("Informe um CPF válido.");
     if (pedeConsentimento && !consentimento) {
-      return setErro("Para a doação mensal, precisamos da sua autorização de contato.");
+      return setErro("Precisamos da sua autorização para guardar seus dados.");
     }
 
     setEnviando(true);
@@ -367,7 +369,7 @@ function Formulario({
                 onChange={(e) => setConsentimento(e.target.checked)}
                 className="mt-0.5 w-4 h-4 shrink-0 accent-black"
               />
-              <span className="opacity-75">{TEXTO_CONSENTIMENTO}</span>
+              <span className="opacity-75">{TEXTO_CONSENTIMENTO[frequencia]}</span>
             </label>
           )}
         </div>

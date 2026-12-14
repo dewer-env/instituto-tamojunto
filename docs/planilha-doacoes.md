@@ -42,8 +42,9 @@ que fica apenas no servidor do site.
   **"Pix conferido no extrato?"**.
 - Se o extrato mostrar o identificador da transação, ele é o mesmo da coluna
   `txid` (começa com `TJ`). Se não mostrar, confira por valor, data e nome.
-- Os doadores mensais com consentimento são os que recebem o link de ativação
-  quando o Asaas entrar.
+- Os doadores **mensais** são os que recebem o link de ativação quando o Asaas
+  entrar. Os de doação única autorizaram só o contato sobre a própria doação:
+  não use esses contatos para avisos da doação mensal.
 
 ### O que pode e o que evitar na planilha
 
@@ -75,7 +76,8 @@ que teria de ser trocada no servidor.)
 
 ## LGPD
 
-- Só a doação mensal coleta dados pessoais (nome, e-mail e WhatsApp opcional),
-  com consentimento explícito. O texto aceito fica gravado na linha.
+- As doações mensal e única coletam nome, e-mail e WhatsApp (opcional), com
+  consentimento explícito. O texto aceito muda conforme a frequência e fica
+  gravado na linha, na coluna "Consentimento aceito".
 - A planilha deve ser compartilhada apenas com quem precisa conferir as doações.
 - Pedidos de exclusão: apagar a linha do doador.
